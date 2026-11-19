@@ -69,7 +69,7 @@ export class PaintTool implements Tool {
   private newBuilder(e: ToolEvent): StrokeBuilder {
     return new StrokeBuilder({
       brush: app.brush, color: app.color, color2: app.color2, stabilizer: app.settings.stabilizer, symmetry: app.settings.symmetry,
-      guides: app.settings.guides, zoom: app.view.view.zoom, isPen: e.isPen, pressureGamma: app.settings.pressureGamma,
+      guides: app.settings.guides, zoom: app.view.view.zoom, isPen: e.isPen, pressureGamma: app.settings.pressureGamma, pressureSmoothing: app.settings.pressureSmoothing,
     });
   }
 

@@ -408,3 +408,28 @@ body.focus-mode .app { grid-template-rows: 0 0 1fr 0; }
 .sub-row { justify-content: space-between; margin-top: 6px; }
 .sub-row .sub-title { margin: 0; }
 .small-select { height: 24px; font-size: 11.5px; padding: 0 4px; max-width: 150px; }
+
+.status-pen { display: none; align-items: center; gap: 6px; color: var(--text2); }
+.status-pen:not([style*="none"]) { display: inline-flex; }
+.pen-bar { display: inline-block; width: 60px; height: 6px; background: var(--bg3); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.pen-bar span { display: block; height: 100%; background: var(--accent); }
+
+/* guide */
+.tip-box { background: var(--bg1); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: var(--text2); }
+.tip-box p { margin: 4px 0 0; line-height: 1.4; }
+.tip-box b { color: var(--text); }
+.tip-head { display: flex; align-items: center; gap: 6px; color: var(--accent2); }
+.tip-head strong { color: var(--text); }
+.advice { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.advice-item { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; cursor: pointer; color: var(--text3); font-size: 10.5px; padding: 2px; border-radius: 6px; }
+.advice-item:hover { background: var(--bg3); color: var(--text); }
+.advice-item .swatch { width: 100%; height: 22px; aspect-ratio: auto; }
+.recipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.recipe { background: var(--bg1); border: 1px solid var(--line); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.recipe-title { display: flex; align-items: center; gap: 6px; color: var(--accent2); }
+.recipe-title strong { color: var(--text); font-size: 13.5px; }
+.recipe-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--text3); font-weight: 700; }
+.recipe-brushes, .recipe-colors { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.recipe-colors .swatch { width: 24px; height: 24px; }
+.recipe-steps { margin: 2px 0 0; padding-left: 18px; color: var(--text2); font-size: 12px; line-height: 1.45; }
+.guide-general ul { margin: 0; padding-left: 18px; color: var(--text2); line-height: 1.6; }

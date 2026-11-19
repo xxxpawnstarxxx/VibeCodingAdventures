@@ -67,6 +67,9 @@ export function footprint(px: number, py: number, d: Dab, prm: StrokeParams, tip
   lx /= Math.max(0.05, d.roundness);
   if (tip === 1) dist = Math.pow(Math.pow(Math.abs(lx), 6) + Math.pow(Math.abs(ly), 6), 1 / 6);
   else dist = Math.sqrt(lx * lx + ly * ly);
+  // watery paint: the edge wanders with the paper (fixed in canvas space, so it is consistent along the stroke)
+  const wob = prm.mode === 'paint' ? prm.wetness * prm.transparency : 0;
+  if (wob > 0.05) dist *= 1 + (valueNoise(px / 14, py / 14, 41) - 0.5) * 0.45 * wob + (valueNoise(px / 4, py / 4, 43) - 0.5) * 0.06 * wob;
   if (dist >= 1) return 0;
   const h = d.hardness * 0.98;
   let f = 1 - smoothstep(h, 1, dist);
@@ -105,7 +108,10 @@ export const toSrgb8 = (v: number) => enc[Math.round(clamp(v) * 4096)];
 export function granulation(x: number, y: number, prm: StrokeParams): number {
   const g = prm.transparency * prm.wetness;
   if (g <= 0.05 || prm.mode !== 'paint') return 1;
-  return 1 + (0.5 - paper(x, y, 1.1)) * 0.9 * g;
+  // smooth pigment settling into the paper tooth (no per-pixel speckle) + soft uneven "blooms" across the wash
+  const tooth = valueNoise(x / 3.5, y / 3.5, 7) * 0.6 + valueNoise(x / 9, y / 9, 11) * 0.4;
+  const bloom = valueNoise(x / 55, y / 55, 23) * 0.65 + valueNoise(x / 22, y / 22, 29) * 0.35;
+  return Math.max(0.35, 1 + ((0.5 - tooth) * 0.55 + (bloom - 0.5) * 0.6) * g);
 }
 
 /** Coverage from pigment mass. */

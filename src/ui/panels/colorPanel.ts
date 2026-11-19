@@ -1,3 +1,4 @@
+import { adviceRow } from '../../features/guide';
 // Colour panel: HSV picker, main/second colour, hex, sliders, harmonies, swatches, recent colours.
 import { app } from '../../app/app';
 import { h, svgIcon } from '../dom';
@@ -182,6 +183,7 @@ export function colorPanel(): HTMLElement {
     sv, hueBar,
     segmented(mode, [{ value: 'hsv', label: 'Simple', tip: 'Hue, colourfulness and brightness.' }, { value: 'rgb', label: 'RGB', tip: 'Red, green and blue light channels.' }, { value: 'oklch', label: 'Perceptual', tip: 'OKLCH: change lightness without the hue shifting.' }], (v) => { mode = v; renderSliders(); }, 'mini'),
     sliders,
+    h('div', { class: 'sub-title', tip: { title: 'Shading helper', desc: 'Recommended highlight, shadow and accent colours for your current colour.' } }, 'Shading helper'), adviceRow(),
     h('div', { class: 'sub-title' }, 'Matching colours'), harmony,
     h('div', { class: 'row sub-row' }, h('div', { class: 'sub-title' }, 'Swatches'), paletteSelect()), swatches,
     h('div', { class: 'sub-title' }, 'Recently used'), recent,

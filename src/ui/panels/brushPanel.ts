@@ -1,3 +1,4 @@
+import { brushTipBox, openGuide } from '../../features/guide';
 // Brushes panel: visual list of presets (with live-rendered stroke previews) for the current tool.
 import { app, type BrushSlot } from '../../app/app';
 import { h, svgIcon } from '../dom';
@@ -64,7 +65,9 @@ export function brushPanel(): HTMLElement {
     h('div', { class: 'row' },
       h('button', { class: 'btn small', type: 'button', tip: { title: 'Edit brush', desc: 'Open the brush editor to tweak every setting, make a rainbow brush, or design your own brush tip.' }, onclick: () => openBrushEditor() }, svgIcon(icon('settings')), h('span', null, 'Edit brush')),
       h('button', { class: 'btn small', type: 'button', tip: { title: 'New custom brush', desc: 'Save the current brush settings as your own brush.' }, onclick: () => openBrushEditor(true) }, svgIcon(icon('plus')), h('span', null, 'New brush')),
+      h('button', { class: 'btn small', type: 'button', tip: { title: 'Painting guide', desc: 'Which brushes and colours to use for skies, trees, water, skin, flowers, night scenes and line art.' }, onclick: () => openGuide() }, svgIcon(icon('help')), h('span', null, 'Guide')),
     ),
+    brushTipBox(),
     list);
 
   let queued = 0;

@@ -76,6 +76,8 @@ export class GpuBackend implements PaintBackend {
   private exclude = new Set<number>();
   onCommit: (c: CommitInfo) => void = () => {};
   onChange: () => void = () => {};
+  onLost: () => void = () => {};
+  lost = false;
 
   static async create(): Promise<GpuBackend | null> {
     if (!('gpu' in navigator) || !navigator.gpu) return null;
@@ -97,7 +99,7 @@ export class GpuBackend implements PaintBackend {
     this.ctx = this.canvas.getContext('webgpu')!;
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
-    device.lost.then((i) => console.error('WebGPU device lost:', i.message));
+    device.lost.then((i) => { console.error('WebGPU device lost:', i.message); this.lost = true; this.onLost(); });
     device.addEventListener('uncapturederror', (e) => console.error('WebGPU error:', (e as GPUUncapturedErrorEvent).error.message));
 
     const U = GPUBufferUsage;
@@ -340,8 +342,9 @@ export class GpuBackend implements PaintBackend {
   }
 
   async flush(): Promise<void> {
+    if (this.lost) return;
     if (this.stroke) this.commit();
-    await this.pending;
+    try { await this.pending; } catch (e) { console.warn('GPU commit failed', e); this.pending = Promise.resolve(); }
   }
 
   private clip(r: Rect): Rect | null {
@@ -484,6 +487,7 @@ export class GpuBackend implements PaintBackend {
 
   // ------------------------------------------------------------------------ rendering
   render(o: RenderOptions): void {
+    if (this.lost) return;
     const d = this.device;
     const dpr = o.dpr;
     const W = Math.max(1, Math.round(o.width * dpr)), H = Math.max(1, Math.round(o.height * dpr));

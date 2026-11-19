@@ -205,6 +205,9 @@ fn footprint(px: f32, py: f32) -> f32 {
   var dist: f32;
   if (S.tip == 1u) { dist = pow(pow(abs(lx), 6.0) + pow(abs(ly), 6.0), 1.0 / 6.0); }
   else { dist = sqrt(lx * lx + ly * ly); }
+  var wob = 0.0;
+  if (S.mode == MODE_PAINT) { wob = S.wetness * S.transparency; }
+  if (wob > 0.05) { dist = dist * (1.0 + (vnoise(px / 14.0, py / 14.0, 41u) - 0.5) * 0.45 * wob + (vnoise(px / 4.0, py / 4.0, 43u) - 0.5) * 0.06 * wob); }
   if (dist >= 1.0) { return 0.0; }
   var fp = 1.0 - smoothstep(P.hardness * 0.98, 1.0, dist);
   var bristle = S.bristles;
@@ -348,11 +351,16 @@ fn cs_composite(@builtin(global_invocation_id) gid: vec3u) {
   }
   var gran = 1.0;
   let g = S.transparency * S.wetness;
-  if (g > 0.05 && S.mode == MODE_PAINT) { gran = 1.0 + (0.5 - paperN(f32(p.x), f32(p.y), 1.1)) * 0.9 * g; }
+  if (g > 0.05 && S.mode == MODE_PAINT) {
+    let fx = f32(p.x); let fy = f32(p.y);
+    let tooth = vnoise(fx / 3.5, fy / 3.5, 7u) * 0.6 + vnoise(fx / 9.0, fy / 9.0, 11u) * 0.4;
+    let bloom = vnoise(fx / 55.0, fy / 55.0, 23u) * 0.65 + vnoise(fx / 22.0, fy / 22.0, 29u) * 0.35;
+    gran = max(0.35, 1.0 + ((0.5 - tooth) * 0.55 + (bloom - 0.5) * 0.6) * g);
+  }
   if (S.wetEdge > 0.0 && S.mode == MODE_PAINT) {
-    let avg = (getP(wi(p + vec2<i32>(-3, 0))).w + getP(wi(p + vec2<i32>(3, 0))).w + getP(wi(p + vec2<i32>(0, -3))).w + getP(wi(p + vec2<i32>(0, 3))).w
-      + getP(wi(p + vec2<i32>(-2, -2))).w + getP(wi(p + vec2<i32>(2, 2))).w + getP(wi(p + vec2<i32>(-2, 2))).w + getP(wi(p + vec2<i32>(2, -2))).w) / 8.0;
-    gran = gran * (1.0 + S.wetEdge * clamp((pc.w - avg) / max(pc.w, 0.001) * 4.0, 0.0, 1.0) * 1.2);
+    let avg = (getP(wi(p + vec2<i32>(-5, 0))).w + getP(wi(p + vec2<i32>(5, 0))).w + getP(wi(p + vec2<i32>(0, -5))).w + getP(wi(p + vec2<i32>(0, 5))).w
+      + getP(wi(p + vec2<i32>(-3, -3))).w + getP(wi(p + vec2<i32>(3, 3))).w + getP(wi(p + vec2<i32>(-3, 3))).w + getP(wi(p + vec2<i32>(3, -3))).w) / 8.0;
+    gran = gran * (1.0 + S.wetEdge * clamp((pc.w - avg) / max(pc.w, 0.001) * 3.0, 0.0, 1.0) * 1.8);
   }
   let r = applyWet(vec4f(toLin(raw.rgb), raw.a), pc, S.mode, shade, 1.0, false, gran);
   textureStore(outTex, p, vec4f(toSrgb(r.rgb), clamp(r.a, 0.0, 1.0)));

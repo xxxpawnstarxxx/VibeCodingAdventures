@@ -138,11 +138,38 @@ export class Viewport {
   private changed(): void { this.requestRender(); app.events.emit('view', undefined); }
 
   // ------------------------------------------------------------------ input
+  private lastPenP = 0.5;
+  private mouseP = 1;
+  private lastMouse: { x: number; y: number; t: number } | null = null;
+  private tempTool: string | null = null;
+  penSeen = false;
+
+  /** Pressure in 0..1 for any pointer: real pen pressure, touch force, or simulated from mouse speed. */
+  private pressureOf(e: PointerEvent): number {
+    if (e.pointerType === 'pen') {
+      // some tablets report 0 on the first event of a press or while a button is held: reuse the last real value
+      let p = e.pressure;
+      if (p <= 0 && e.buttons) p = this.lastPenP; else if (p > 0) this.lastPenP = p;
+      return p;
+    }
+    if (e.pointerType === 'touch') return e.pressure > 0 && e.pressure !== 0.5 ? e.pressure : 1;
+    if (app.settings.mousePressure && e.buttons) {
+      const m = this.lastMouse;
+      if (m && e.timeStamp > m.t) {
+        const v = Math.hypot(e.clientX - m.x, e.clientY - m.y) / (e.timeStamp - m.t); // px per ms
+        const target = Math.max(0.15, Math.min(1, 1.1 - v * 0.45)); // fast = thin, slow = full, like a real brush
+        this.mouseP += (target - this.mouseP) * 0.25;
+      }
+      this.lastMouse = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+      return this.mouseP;
+    }
+    return 1;
+  }
+
   private sample(e: PointerEvent): InputSample {
     const r = this.el.getBoundingClientRect();
     const p = this.toDoc(e.clientX - r.left, e.clientY - r.top);
-    const isPen = e.pointerType === 'pen';
-    return { x: p.x, y: p.y, p: isPen ? e.pressure : e.pointerType === 'touch' ? (e.pressure > 0 && e.pressure !== 0.5 ? e.pressure : 1) : 1, tiltX: e.tiltX || 0, tiltY: e.tiltY || 0, t: e.timeStamp };
+    return { x: p.x, y: p.y, p: this.pressureOf(e), tiltX: e.tiltX || 0, tiltY: e.tiltY || 0, t: e.timeStamp };
   }
 
   private toolEvent(e: PointerEvent, samples?: InputSample[]): ToolEvent {
@@ -150,7 +177,8 @@ export class Viewport {
     const s = this.sample(e);
     return {
       ...s, sx: e.clientX - r.left, sy: e.clientY - r.top, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey,
-      button: e.button, pointerType: e.pointerType, samples: samples ?? [s], isPen: e.pointerType === 'pen',
+      button: e.button, pointerType: e.pointerType, samples: samples ?? [s],
+      isPen: e.pointerType === 'pen' || (e.pointerType === 'mouse' && app.settings.mousePressure),
     };
   }
 
@@ -160,10 +188,15 @@ export class Viewport {
     el.addEventListener('pointerdown', (e) => {
       el.focus({ preventScroll: true });
       this.lastPointerType = e.pointerType;
+      if (e.pointerType === 'pen' && !this.penSeen) {
+        this.penSeen = true;
+        app.toast('Pen detected - pressure and tilt are on. Tune the feel in Edit → Preferences → Pen.', 'success');
+      }
+      if (e.pointerType === 'mouse') { this.mouseP = 0.6; this.lastMouse = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }
       const r = el.getBoundingClientRect();
       const sx = e.clientX - r.left, sy = e.clientY - r.top;
       this.pointers.set(e.pointerId, { x: sx, y: sy, type: e.pointerType });
-      el.setPointerCapture(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch { /* synthetic or already-released pointer */ }
       const touches = [...this.pointers.values()].filter((p) => p.type === 'touch');
       if (touches.length >= 2) {
         // two-finger pinch/rotate/pan; cancel any stroke started by the first finger
@@ -185,6 +218,11 @@ export class Viewport {
         const c = this.toScreen(sym.cx, sym.cy);
         if (Math.hypot(c.x - sx, c.y - sy) < 12) { this.symDrag = true; return; }
       }
+      // the eraser end of a pen (button 5) erases, then the previous tool comes back
+      if (e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32)) && app.tools.current.id !== 'eraser') {
+        this.tempTool = app.tools.current.id;
+        app.tools.set('eraser');
+      }
       this.drawingPointer = e.pointerId;
       app.tools.down(this.toolEvent(e));
     });
@@ -197,6 +235,7 @@ export class Viewport {
       this.hover = this.toDoc(sx, sy);
       this.overlayDirty = true;
       app.events.emit('status', '');
+      if (e.pointerType === 'pen') app.events.emit('pen', { p: e.pressure, tiltX: e.tiltX || 0, tiltY: e.tiltY || 0, down: !!e.buttons });
       if (this.gesture) { this.updateGesture(); return; }
       if (this.panning) {
         this.view.x = this.panning.view.x + sx - this.panning.x;
@@ -235,6 +274,7 @@ export class Viewport {
       if (this.drawingPointer === e.pointerId) {
         this.drawingPointer = null;
         if (cancelled) app.tools.cancel(); else app.tools.up(this.toolEvent(e));
+        if (this.tempTool) { const t = this.tempTool; this.tempTool = null; app.tools.set(t); }
       }
     };
     el.addEventListener('pointerup', (e) => end(e));

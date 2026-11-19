@@ -19,6 +19,7 @@ export interface AppEvents extends Record<string, unknown> {
   status: string;
   view: void;
   toast: { msg: string; kind?: 'info' | 'error' | 'success' };
+  pen: { p: number; tiltX: number; tiltY: number; down: boolean };
 }
 
 export type BrushSlot = 'brush' | 'eraser' | 'smudge';

@@ -217,10 +217,10 @@ export class CpuWetPainter {
   private edgeBoost(gx: number, gy: number, m: number): number {
     const e = this.prm.wetEdge;
     if (e <= 0 || this.prm.mode !== 'paint') return 1;
-    const R = 3;
+    const R = 5, D = 3;
     const avg = (this.massAt(gx - R, gy) + this.massAt(gx + R, gy) + this.massAt(gx, gy - R) + this.massAt(gx, gy + R)
-      + this.massAt(gx - 2, gy - 2) + this.massAt(gx + 2, gy + 2) + this.massAt(gx - 2, gy + 2) + this.massAt(gx + 2, gy - 2)) / 8;
-    return 1 + e * clamp(((m - avg) / Math.max(m, 1e-3)) * 4) * 1.2;
+      + this.massAt(gx - D, gy - D) + this.massAt(gx + D, gy + D) + this.massAt(gx - D, gy + D) + this.massAt(gx + D, gy - D)) / 8;
+    return 1 + e * clamp(((m - avg) / Math.max(m, 1e-3)) * 3) * 1.8;
   }
 
   /** Composite dirty tiles into the target canvas. Returns dirty rect. */

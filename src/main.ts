@@ -37,11 +37,24 @@ async function boot() {
   const shell = buildShell();
   app.view = new Viewport(shell.viewportHost);
   app.view.attachBackend(app.backend);
-  app.backend.onChange = () => app.view.requestRender();
-  app.backend.onCommit = ({ layer, rect, before, label }) => {
-    const icon = /erase/i.test(label) ? 'eraser' : /smudge|blend|knife/i.test(label) ? 'smudge' : 'brush';
-    recordPixels(layer, rect, before, label, icon);
+  const wire = (b: PaintBackend) => {
+    b.onChange = () => app.view.requestRender();
+    b.onCommit = ({ layer, rect, before, label }) => {
+      const icon = /erase/i.test(label) ? 'eraser' : /smudge|blend|knife/i.test(label) ? 'smudge' : 'brush';
+      recordPixels(layer, rect, before, label, icon);
+    };
+    if (b instanceof GpuBackend) b.onLost = () => {
+      // the graphics card reset (driver update, sleep, too much memory): carry on with the CPU engine
+      const cpu = new CanvasBackend();
+      app.backend = cpu;
+      wire(cpu);
+      app.view.attachBackend(cpu);
+      cpu.setDocument(app.doc);
+      app.applyTip();
+      toast('The graphics card reset, so painting switched to the CPU engine. Your painting is safe. Reload the page to use the GPU again.', 'info', 8000);
+    };
   };
+  wire(app.backend);
   references.init(shell.refHost);
   initRotoscope(shell.bottom, app.view);
   app.events.on('toast', ({ msg, kind }) => toast(msg, kind));

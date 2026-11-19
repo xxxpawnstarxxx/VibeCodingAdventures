@@ -12,6 +12,10 @@ export interface Settings {
   pixelGrid: boolean;
   /** Ignore touch for drawing; fingers pan/zoom (palm rejection). */
   penOnlyDrawing: boolean;
+  /** Mouse users: vary pressure from drawing speed (slow = thick). */
+  mousePressure: boolean;
+  /** Smooths jittery pen pressure (0..1). */
+  pressureSmoothing: number;
   showBrushCursor: boolean;
   timelapse: boolean;
   autosave: boolean;
@@ -29,6 +33,8 @@ export const DEFAULT_SETTINGS: Settings = {
   showPaper: true,
   pixelGrid: true,
   penOnlyDrawing: false,
+  mousePressure: false,
+  pressureSmoothing: 0.35,
   showBrushCursor: true,
   timelapse: true,
   autosave: true,

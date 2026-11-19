@@ -196,6 +196,7 @@ export interface StrokeContext {
   zoom: number;
   isPen: boolean;
   pressureGamma: number;
+  pressureSmoothing?: number;
 }
 
 export class StrokeBuilder {
@@ -225,9 +226,15 @@ export class StrokeBuilder {
     return out;
   }
 
+  private lastP = -1;
   private pressure(p: number): number {
     if (!this.c.isPen) return 1;
-    return Math.pow(clamp(p, 0, 1), this.c.pressureGamma);
+    let q = Math.pow(clamp(p, 0, 1), this.c.pressureGamma);
+    // light smoothing removes the "stepping" cheap tablets produce, without making strokes lag
+    const k = this.c.pressureSmoothing ?? 0;
+    if (this.lastP >= 0 && k > 0) q = this.lastP + (q - this.lastP) * (1 - k * 0.85);
+    this.lastP = q;
+    return q;
   }
 
   private emit(s: InputSample): Dab[] {

@@ -1,3 +1,4 @@
+import { openGuide } from '../features/guide';
 // The application shell: menu bar, tool bar, options bar, dock panels, status bar and app dialogs.
 import { app } from '../app/app';
 import { h, modKey, svgIcon } from './dom';
@@ -148,6 +149,7 @@ function menus(): Menu[] {
     ] },
     { label: 'Help', items: [
       { label: 'Quick start', icon: 'help', key: 'F1', action: quickStart },
+      { label: 'Painting guide (brushes & colours)', icon: 'brush', tip: 'Recommended brushes, colours and steps for skies, trees, water, skin, flowers, night scenes and line art.', action: openGuide },
       { label: 'Keyboard shortcuts', icon: 'mouse', action: shortcutsDialog },
       { label: 'AI / automation API', icon: 'robot', tip: 'Control Flowpaint from scripts or AI agents: window.flowpaint.run(...)', action: apiDialog },
       { label: 'About Flowpaint', icon: 'heart', action: about },
@@ -314,6 +316,15 @@ function statusBar(): HTMLElement {
   const size = h('span', { class: 'status-size', tip: 'Canvas size' });
   const backend = h('span', { class: 'status-backend' });
   const saved = h('span', { class: 'status-saved' });
+  const pen = h('span', { class: 'status-pen', tip: { title: 'Pen', desc: 'Live pen pressure and tilt. Appears when a pen is used over the canvas.' } });
+  let penTimer = 0;
+  app.events.on('pen', (e) => {
+    pen.style.display = '';
+    pen.innerHTML = '';
+    const bar = h('span', { class: 'pen-bar' }, h('span', { style: `width:${Math.round((e.down ? e.p : 0) * 100)}%` }));
+    pen.append('Pen ', bar, ` ${Math.round((e.down ? e.p : 0) * 100)}%` + (e.tiltX || e.tiltY ? ` · tilt ${Math.round(Math.hypot(e.tiltX, e.tiltY))}°` : ''));
+    clearTimeout(penTimer); penTimer = window.setTimeout(() => (pen.style.display = 'none'), 4000);
+  });
   let hintText = '';
   app.events.on('status', (m) => {
     if (m === 'Auto-saved') { saved.textContent = '✓ Auto-saved'; setTimeout(() => (saved.textContent = ''), 2500); return; }
@@ -336,7 +347,7 @@ function statusBar(): HTMLElement {
   queueMicrotask(upd);
   setInterval(upd, 1000);
   return h('footer', { class: 'statusbar', 'data-tip-side': 'top' },
-    hint, h('div', { class: 'grow' }), saved, pos,
+    hint, h('div', { class: 'grow' }), saved, pen, pos,
     button('Zoom out', { icon: 'minus', small: true, iconOnly: true, tip: { title: 'Zoom out', key: '−' }, onClick: () => app.view.zoomAt(app.view.view.zoom / 1.25) }),
     zoomLbl,
     button('Zoom in', { icon: 'plus', small: true, iconOnly: true, tip: { title: 'Zoom in', key: '+' }, onClick: () => app.view.zoomAt(app.view.view.zoom * 1.25) }),
@@ -456,6 +467,9 @@ function openPreferences() {
       slider({ label: 'Pressure softness', min: 0.3, max: 3, step: 0.01, value: s.pressureGamma, tip: 'Below 1 = soft (light touch gives more paint). Above 1 = firm (you need to press harder).', onInput: (v) => { s.pressureGamma = v; drawCurve(); app.saveSettings(); } }),
       test)),
     toggle('Fingers only pan & zoom (palm rejection)', s.penOnlyDrawing, (v) => { s.penOnlyDrawing = v; app.saveSettings(); }, 'Recommended on tablets: only the pen paints, touch moves the canvas.'),
+    slider({ label: 'Pressure smoothing', min: 0, max: 1, step: 0.01, percent: true, value: s.pressureSmoothing, tip: 'Evens out jittery pressure from some tablets. 0 = raw pressure.', onInput: (v) => { s.pressureSmoothing = v; app.saveSettings(); } }),
+    toggle('No pen? Simulate pressure with the mouse', s.mousePressure, (v) => { s.mousePressure = v; app.saveSettings(); }, 'Drawing slowly makes thick strokes, quick flicks make thin tapered ones - like a real brush.'),
+    h('p', { class: 'hint' }, 'Works with Wacom, XP-Pen, Huion, Surface Pen, Apple Pencil (Safari/iPad) and other Windows Ink / pointer-event pens: pressure, tilt (for brushes set to "Tip follows: Pen tilt"), the eraser end of the pen (erases automatically) and the barrel button (picks a colour). On Windows, if pressure does nothing, turn on "Windows Ink" in your tablet driver.'),
     h('div', { class: 'sub-title' }, 'Paint'),
     toggle('Realistic pigment mixing', s.spectral, (v) => { s.spectral = v; app.saveSettings(); }, 'Mix colours like real paint (blue + yellow = green) using spectral Kubelka-Munk mixing. Off = plain digital RGB mixing.'),
     h('div', { class: 'sub-title' }, 'Interface'),
