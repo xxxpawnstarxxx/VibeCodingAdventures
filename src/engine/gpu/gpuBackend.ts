@@ -77,6 +77,7 @@ export class GpuBackend implements PaintBackend {
   onCommit: (c: CommitInfo) => void = () => {};
   onChange: () => void = () => {};
   onLost: () => void = () => {};
+  private offs: (() => void)[] = [];
   lost = false;
 
   static async create(): Promise<GpuBackend | null> {
@@ -99,7 +100,7 @@ export class GpuBackend implements PaintBackend {
     this.ctx = this.canvas.getContext('webgpu')!;
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.ctx.configure({ device, format: this.format, alphaMode: 'opaque' });
-    device.lost.then((i) => { console.error('WebGPU device lost:', i.message); this.lost = true; this.onLost(); });
+    device.lost.then((i) => { console.error('WebGPU device lost:', i.message); this.lost = true; this.offs.forEach((f) => f()); this.offs = []; this.onLost(); });
     device.addEventListener('uncapturederror', (e) => console.error('WebGPU error:', (e as GPUUncapturedErrorEvent).error.message));
 
     const U = GPUBufferUsage;
@@ -165,16 +166,19 @@ export class GpuBackend implements PaintBackend {
 
   // ------------------------------------------------------------------------ document / textures
   setDocument(doc: PaintDocument): void {
+    this.offs.forEach((f) => f());
     this.doc = doc;
     this.allocDoc();
-    doc.events.on('pixels', ({ layer, rect }) => {
-      if (this.suppress) return;
-      this.upload(layer, rect);
-    });
-    doc.events.on('structure', () => { this.syncLayers(); this.markAll(); });
-    doc.events.on('background', () => this.markAll());
-    doc.events.on('selection', () => this.uploadMask());
-    doc.events.on('resize', () => { this.allocDoc(); });
+    this.offs = [
+      doc.events.on('pixels', ({ layer, rect }) => {
+        if (this.suppress) return;
+        this.upload(layer, rect);
+      }),
+      doc.events.on('structure', () => { if (!this.lost) { this.syncLayers(); this.markAll(); } }),
+      doc.events.on('background', () => this.markAll()),
+      doc.events.on('selection', () => this.uploadMask()),
+      doc.events.on('resize', () => { if (!this.lost) this.allocDoc(); }),
+    ];
   }
 
   private markAll() { this.composeDirty = { x: 0, y: 0, w: this.doc.width, h: this.doc.height }; this.onChange(); }
@@ -229,14 +233,17 @@ export class GpuBackend implements PaintBackend {
     const x = Math.max(0, Math.floor(r.x)), y = Math.max(0, Math.floor(r.y));
     const w = Math.min(W, Math.ceil(r.x + r.w)) - x, h = Math.min(H, Math.ceil(r.y + r.h)) - y;
     if (w <= 0 || h <= 0) return;
-    this.device.queue.copyExternalImageToTexture(
-      { source: l.canvas, origin: { x, y } },
-      { texture: tex, origin: { x, y }, premultipliedAlpha: false },
-      [w, h],
-    );
+    try {
+      this.device.queue.copyExternalImageToTexture(
+        { source: l.canvas, origin: { x, y } },
+        { texture: tex, origin: { x, y }, premultipliedAlpha: false },
+        [w, h],
+      );
+    } catch (e) { console.warn('Layer upload failed', e); }
   }
 
   private upload(l: Layer, rect: Rect | null): void {
+    if (this.lost) return;
     if (!this.doc.layers.includes(l)) return;
     const had = this.layers.has(l.id);
     const tex = this.layerTex(l);
@@ -246,6 +253,7 @@ export class GpuBackend implements PaintBackend {
   }
 
   private uploadMask(): void {
+    if (this.lost) return;
     const m = this.doc.selection.mask;
     if (!m) return;
     const W = this.doc.width, H = this.doc.height;
@@ -588,5 +596,5 @@ export class GpuBackend implements PaintBackend {
     return this.dummy;
   }
 
-  destroy(): void { this.device.destroy(); this.canvas.remove(); }
+  destroy(): void { this.offs.forEach((f) => f()); this.device.destroy(); this.canvas.remove(); }
 }

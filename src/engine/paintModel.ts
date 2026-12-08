@@ -51,9 +51,16 @@ export function bristleProfile(u: number, fan: boolean, seed: number): number {
 export interface TipImage { w: number; h: number; data: Float32Array }
 
 /** Footprint 0..1 of a dab at pixel centre (px,py). */
-export function footprint(px: number, py: number, d: Dab, prm: StrokeParams, tipImg: TipImage | null): number {
+/** Edge-wander noise for watery paint (depends only on canvas position, so it can be cached). */
+export function wobbleNoise(px: number, py: number): number {
+  return (valueNoise(px / 14, py / 14, 41) - 0.5) * 0.45 + (valueNoise(px / 4, py / 4, 43) - 0.5) * 0.06;
+}
+
+let fpDab: Dab | null = null, fpC = 1, fpS = 0;
+export function footprint(px: number, py: number, d: Dab, prm: StrokeParams, tipImg: TipImage | null, wobN?: number): number {
   const dx = px - d.x, dy = py - d.y;
-  const c = Math.cos(d.angle), s = Math.sin(d.angle);
+  if (d !== fpDab) { fpDab = d; fpC = Math.cos(d.angle); fpS = Math.sin(d.angle); }
+  const c = fpC, s = fpS;
   let lx = (dx * c + dy * s) / d.r;
   const ly = (-dx * s + dy * c) / d.r;
   const tip = prm.tip;
@@ -69,7 +76,7 @@ export function footprint(px: number, py: number, d: Dab, prm: StrokeParams, tip
   else dist = Math.sqrt(lx * lx + ly * ly);
   // watery paint: the edge wanders with the paper (fixed in canvas space, so it is consistent along the stroke)
   const wob = prm.mode === 'paint' ? prm.wetness * prm.transparency : 0;
-  if (wob > 0.05) dist *= 1 + (valueNoise(px / 14, py / 14, 41) - 0.5) * 0.45 * wob + (valueNoise(px / 4, py / 4, 43) - 0.5) * 0.06 * wob;
+  if (wob > 0.05) dist *= 1 + (wobN ?? wobbleNoise(px, py)) * wob;
   if (dist >= 1) return 0;
   const h = d.hardness * 0.98;
   let f = 1 - smoothstep(h, 1, dist);
@@ -94,8 +101,18 @@ export const spectralMix: MixFn = (a, b, t) => {
   if (t >= 0.998) return [b[0], b[1], b[2]];
   // cheap exit for near-identical colours
   if (Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 0.01) return linearMix(a, b, t);
-  return kmMixLinear(a, b, t);
+  // Spectral K-M is costly; strokes mix the same few colours over and over, so memoise on a quantised key.
+  const q = (v: number) => Math.round(Math.sqrt(v < 0 ? 0 : v > 1 ? 1 : v) * 63);
+  const key = ((((q(a[0]) * 64 + q(a[1])) * 64 + q(a[2])) * 64 + q(b[0])) * 64 + q(b[1])) * 64 * 64 * 32 + q(b[2]) * 32 + Math.round(t * 31);
+  let r = mixCache.get(key);
+  if (!r) {
+    if (mixCache.size > 250_000) mixCache.clear();
+    r = kmMixLinear(a, b, t);
+    mixCache.set(key, r);
+  }
+  return [r[0], r[1], r[2]];
 };
+const mixCache = new Map<number, RGB>();
 
 const lin = new Float32Array(256);
 for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
@@ -109,9 +126,14 @@ export function granulation(x: number, y: number, prm: StrokeParams): number {
   const g = prm.transparency * prm.wetness;
   if (g <= 0.05 || prm.mode !== 'paint') return 1;
   // smooth pigment settling into the paper tooth (no per-pixel speckle) + soft uneven "blooms" across the wash
+  return Math.max(0.35, 1 + granNoise(x, y) * g);
+}
+
+/** Raw granulation pattern (position only, cacheable). */
+export function granNoise(x: number, y: number): number {
   const tooth = valueNoise(x / 3.5, y / 3.5, 7) * 0.6 + valueNoise(x / 9, y / 9, 11) * 0.4;
   const bloom = valueNoise(x / 55, y / 55, 23) * 0.65 + valueNoise(x / 22, y / 22, 29) * 0.35;
-  return Math.max(0.35, 1 + ((0.5 - tooth) * 0.55 + (bloom - 0.5) * 0.6) * g);
+  return (0.5 - tooth) * 0.55 + (bloom - 0.5) * 0.6;
 }
 
 /** Coverage from pigment mass. */

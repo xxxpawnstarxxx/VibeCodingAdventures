@@ -1,3 +1,4 @@
+import { openPerformanceTest } from '../features/perfTest';
 import { openGuide } from '../features/guide';
 // The application shell: menu bar, tool bar, options bar, dock panels, status bar and app dialogs.
 import { app } from '../app/app';
@@ -151,6 +152,7 @@ function menus(): Menu[] {
       { label: 'Quick start', icon: 'help', key: 'F1', action: quickStart },
       { label: 'Painting guide (brushes & colours)', icon: 'brush', tip: 'Recommended brushes, colours and steps for skies, trees, water, skin, flowers, night scenes and line art.', action: openGuide },
       { label: 'Keyboard shortcuts', icon: 'mouse', action: shortcutsDialog },
+      { label: 'Performance check…', icon: 'timer', tip: 'Measure how smoothly Flowpaint runs on this device, with tips to make it faster.', action: openPerformanceTest },
       { label: 'AI / automation API', icon: 'robot', tip: 'Control Flowpaint from scripts or AI agents: window.flowpaint.run(...)', action: apiDialog },
       { label: 'About Flowpaint', icon: 'heart', action: about },
     ] },

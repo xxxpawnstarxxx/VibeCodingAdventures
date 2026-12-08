@@ -3,7 +3,7 @@
 // the painted area rather than the document size.
 import { clamp, type RGB } from '../core/color';
 import type { Rect } from '../core/geom';
-import { applyWet, footprint, granulation, LIN8, linearMix, spectralMix, toSrgb8, type MixFn, type TipImage } from './paintModel';
+import { applyWet, footprint, granNoise, LIN8, linearMix, spectralMix, toSrgb8, wobbleNoise, type MixFn, type TipImage } from './paintModel';
 import type { Dab, StrokeParams } from './types';
 
 const T = 64;
@@ -14,7 +14,14 @@ interface Tile {
   P: Float32Array; // premultiplied linear pigment rgb + mass
   W: Float32Array; // water
   dirty: boolean;
+  /** Last time a dab touched this tile (ms) - flow is focused on fresh paint while the pen is down. */
+  hot: number;
+  /** Cached position-only noise: [wobble, granulation] per pixel (watery brushes only). */
+  noise: Float32Array | null;
 }
+
+/** Flow gets at most this many ms per frame on the CPU, so drawing never stalls. */
+const FLOW_BUDGET_MS = 7;
 
 interface Reservoir { c: RGB; a: number; init: boolean }
 
@@ -47,7 +54,11 @@ export class CpuWetPainter {
     this.bbox = null;
     this.active = true;
     this.lifted = false;
+    this.watery = prm.mode === 'paint' && prm.wetness * prm.transparency > 0.05;
+    this.flowCursor = 0;
   }
+  private watery = false;
+  private flowCursor = 0;
 
   private key(tx: number, ty: number) { return ty * 100000 + tx; }
 
@@ -58,7 +69,12 @@ export class CpuWetPainter {
     let t = this.tiles.get(k);
     if (!t) {
       const x = tx * T, y = ty * T, w = Math.min(T, W - x), h = Math.min(T, H - y);
-      t = { tx, ty, x, y, w, h, base: this.ctx.getImageData(x, y, w, h), P: new Float32Array(w * h * 4), W: new Float32Array(w * h), dirty: false };
+      t = { tx, ty, x, y, w, h, base: this.ctx.getImageData(x, y, w, h), P: new Float32Array(w * h * 4), W: new Float32Array(w * h), dirty: false, hot: 0, noise: null };
+      if (this.watery) {
+        const n = new Float32Array(w * h * 2);
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = (j * w + i) * 2; n[o] = wobbleNoise(x + i + 0.5, y + j + 0.5); n[o + 1] = granNoise(x + i, y + j); }
+        t.noise = n;
+      }
       this.tiles.set(k, t);
       this.bbox = this.bbox
         ? (() => { const b = this.bbox!; const x0 = Math.min(b.x, x), y0 = Math.min(b.y, y); return { x: x0, y: y0, w: Math.max(b.x + b.w, x + w) - x0, h: Math.max(b.y + b.h, y + h) - y0 }; })()
@@ -69,13 +85,10 @@ export class CpuWetPainter {
 
   /** Visible colour (linear, straight) + alpha at a pixel including wet paint. */
   private sample(px: number, py: number): [number, number, number, number] {
-    const tx = Math.floor(px / T), ty = Math.floor(py / T);
-    const t = this.tiles.get(this.key(tx, ty));
-    if (!t) {
-      if (px < 0 || py < 0 || px >= this.target.width || py >= this.target.height) return [0, 0, 0, 0];
-      const d = this.ctx.getImageData(px, py, 1, 1).data;
-      return [LIN8[d[0]], LIN8[d[1]], LIN8[d[2]], d[3] / 255];
-    }
+    if (px < 0 || py < 0 || px >= this.target.width || py >= this.target.height) return [0, 0, 0, 0];
+    // reading through a tile (created on demand) is far faster than many 1-pixel getImageData calls
+    const t = this.tile(Math.floor(px / T), Math.floor(py / T));
+    if (!t) return [0, 0, 0, 0];
     const i = (py - t.y) * t.w + (px - t.x);
     const b = t.base.data;
     const ba = b[i * 4 + 3] / 255;
@@ -128,14 +141,17 @@ export class CpuWetPainter {
     const x0 = Math.floor(d.x - ext), y0 = Math.floor(d.y - ext), x1 = Math.ceil(d.x + ext), y1 = Math.ceil(d.y + ext);
     const wet = prm.wetness;
     const maskW = this.target.width;
+    const now = performance.now();
     for (let ty = Math.floor(y0 / T); ty <= Math.floor(y1 / T); ty++) {
       for (let tx = Math.floor(x0 / T); tx <= Math.floor(x1 / T); tx++) {
         const t = this.tile(tx, ty);
         if (!t) continue;
         const ax = Math.max(x0, t.x), ay = Math.max(y0, t.y), bx = Math.min(x1, t.x + t.w - 1), by = Math.min(y1, t.y + t.h - 1);
+        t.hot = now;
+        const nz = t.noise;
         for (let y = ay; y <= by; y++) {
           for (let x = ax; x <= bx; x++) {
-            let f = footprint(x + 0.5, y + 0.5, d, prm, this.tip);
+            let f = footprint(x + 0.5, y + 0.5, d, prm, this.tip, nz ? nz[((y - t.y) * t.w + (x - t.x)) * 2] : undefined);
             if (f <= 0.001) continue;
             if (this.mask) f *= this.mask[y * maskW + x] / 255;
             if (f <= 0.001) continue;
@@ -159,67 +175,86 @@ export class CpuWetPainter {
     const diff = Math.pow(1 - prm.viscosity, 2) * 0.22;
     const edge = prm.wetEdge * 0.9;
     const evap = this.lifted ? dtMs / Math.max(16, this.settleLeft + dtMs) : 0.002;
-    const get = (t: Tile, x: number, y: number): [Tile, number] | null => {
-      if (x >= 0 && y >= 0 && x < t.w && y < t.h) return [t, y * t.w + x];
-      const gx = t.x + x, gy = t.y + y;
-      const n = this.tiles.get(this.key(Math.floor(gx / T), Math.floor(gy / T)));
-      if (!n) return null;
-      return [n, (gy - n.y) * n.w + (gx - n.x)];
-    };
-    for (const t of this.tiles.values()) {
-      let any = false;
-      for (let i = 0; i < t.W.length; i++) if (t.W[i] > 0.02) { any = true; break; }
-      if (!any) continue;
-      t.dirty = true;
-      const { P, W } = t;
-      for (let y = 0; y < t.h; y++) {
-        for (let x = 0; x < t.w; x++) {
-          const i = y * t.w + x;
-          const w = W[i];
-          if (w <= 0.02) continue;
-          const nbs = [get(t, x + 1, y), get(t, x - 1, y), get(t, x, y + 1), get(t, x, y - 1)];
-          for (const nb of nbs) {
-            if (!nb) continue;
-            const [nt, j] = nb;
-            const wn = nt.W[j];
-            const o = i * 4, q = j * 4;
-            if (wn > 0.02) {
-              const k = diff * Math.min(w, wn);
-              const e = Math.max(-0.2, Math.min(0.2, edge * (w - wn))); // pigment drifts toward the drier (edge) cell
-              for (let c = 0; c < 4; c++) {
-                let fl = k * (nt.P[q + c] - P[o + c]) * 0.5;
-                if (e > 0) fl -= e * P[o + c]; else fl -= e * nt.P[q + c];
-                P[o + c] += fl; nt.P[q + c] -= fl;
-              }
-              const wf = 0.12 * (wn - w);
-              W[i] += wf; nt.W[j] -= wf;
-            } else if (w > 0.55 && diff > 0.05) {
-              // bleed: very wet runny paint creeps into dry neighbours
-              const spread = (w - 0.55) * diff * 0.35;
-              nt.W[j] += spread; W[i] -= spread;
-              for (let c = 0; c < 4; c++) { const fl = P[o + c] * spread * 0.8; nt.P[q + c] += fl; P[o + c] -= fl; }
-              nt.dirty = true;
+    const start = performance.now();
+    const tiles = [...this.tiles.values()];
+    if (!tiles.length) return;
+    // While painting, fresh paint (touched in the last ~0.6 s) gets flow every frame; older wet tiles are
+    // visited round-robin within the time budget so long strokes don't slow the pen down.
+    const fresh = this.lifted ? [] : tiles.filter((t) => start - t.hot < 600);
+    const order = fresh.length ? [...fresh, ...tiles.filter((t) => start - t.hot >= 600)] : tiles;
+    const n = order.length;
+    for (let k = 0; k < n; k++) {
+      const isFresh = k < fresh.length;
+      const t = isFresh ? order[k] : order[fresh.length + ((this.flowCursor + k - fresh.length) % Math.max(1, n - fresh.length))];
+      if (!isFresh && performance.now() - start > FLOW_BUDGET_MS) { this.flowCursor += k - fresh.length; break; }
+      if (!isFresh && k === n - 1) this.flowCursor = 0;
+      this.flowTile(t, diff, edge, evap);
+    }
+  }
+
+  /** One relaxation pass over a tile. Allocation-free; neighbours across tile edges via neighbour tiles. */
+  private flowTile(t: Tile, diff: number, edge: number, evap: number): void {
+    const { P, W, w: tw, h: th } = t;
+    let any = false;
+    for (let i = 0; i < W.length; i++) if (W[i] > 0.02) { any = true; break; }
+    if (!any) return;
+    t.dirty = true;
+    const L = this.tiles.get(this.key(t.tx - 1, t.ty)), R = this.tiles.get(this.key(t.tx + 1, t.ty));
+    const U = this.tiles.get(this.key(t.tx, t.ty - 1)), D = this.tiles.get(this.key(t.tx, t.ty + 1));
+    for (let y = 0; y < th; y++) {
+      for (let x = 0; x < tw; x++) {
+        const i = y * tw + x;
+        const w = W[i];
+        if (w <= 0.02) continue;
+        for (let d = 0; d < 4; d++) {
+          let nt: Tile | undefined = t, j: number;
+          if (d === 0) { if (x + 1 < tw) j = i + 1; else { nt = R; j = nt ? y * nt.w : 0; } }
+          else if (d === 1) { if (x > 0) j = i - 1; else { nt = L; j = nt ? y * nt.w + nt.w - 1 : 0; } }
+          else if (d === 2) { if (y + 1 < th) j = i + tw; else { nt = D; j = x; } }
+          else { if (y > 0) j = i - tw; else { nt = U; j = nt ? (nt.h - 1) * nt.w + x : 0; } }
+          if (!nt) continue;
+          const NW = nt.W, NP = nt.P;
+          const wn = NW[j];
+          const o = i * 4, q = j * 4;
+          if (wn > 0.02) {
+            const kk = diff * (w < wn ? w : wn) * 0.5;
+            let e = edge * (w - wn); // pigment drifts toward the drier (edge) cell
+            if (e > 0.2) e = 0.2; else if (e < -0.2) e = -0.2;
+            for (let c = 0; c < 4; c++) {
+              let fl = kk * (NP[q + c] - P[o + c]);
+              fl -= e > 0 ? e * P[o + c] : e * NP[q + c];
+              P[o + c] += fl; NP[q + c] -= fl;
             }
+            const wf = 0.12 * (wn - w);
+            W[i] += wf; NW[j] -= wf;
+          } else if (w > 0.55 && diff > 0.05) {
+            // bleed: very wet runny paint creeps into dry neighbours
+            const spread = (w - 0.55) * diff * 0.35;
+            NW[j] += spread; W[i] -= spread;
+            for (let c = 0; c < 4; c++) { const fl = P[o + c] * spread * 0.8; NP[q + c] += fl; P[o + c] -= fl; }
+            nt.dirty = true;
           }
-          W[i] = Math.max(0, W[i] - evap * Math.max(W[i], 0.05));
         }
+        const nw = W[i] - evap * (W[i] > 0.05 ? W[i] : 0.05);
+        W[i] = nw > 0 ? nw : 0;
       }
     }
   }
 
-  private massAt(gx: number, gy: number): number {
+  private massAt(gx: number, gy: number, hint?: Tile): number {
+    if (hint && gx >= hint.x && gy >= hint.y && gx < hint.x + hint.w && gy < hint.y + hint.h) return hint.P[((gy - hint.y) * hint.w + (gx - hint.x)) * 4 + 3];
     const t = this.tiles.get(this.key(Math.floor(gx / T), Math.floor(gy / T)));
     if (!t) return 0;
     return t.P[((gy - t.y) * t.w + (gx - t.x)) * 4 + 3];
   }
 
   /** Wet-edge darkening: pigment is denser just inside the boundary of a wet stroke. */
-  private edgeBoost(gx: number, gy: number, m: number): number {
+  private edgeBoost(gx: number, gy: number, m: number, t: Tile): number {
     const e = this.prm.wetEdge;
     if (e <= 0 || this.prm.mode !== 'paint') return 1;
     const R = 5, D = 3;
-    const avg = (this.massAt(gx - R, gy) + this.massAt(gx + R, gy) + this.massAt(gx, gy - R) + this.massAt(gx, gy + R)
-      + this.massAt(gx - D, gy - D) + this.massAt(gx + D, gy + D) + this.massAt(gx - D, gy + D) + this.massAt(gx + D, gy - D)) / 8;
+    const avg = (this.massAt(gx - R, gy, t) + this.massAt(gx + R, gy, t) + this.massAt(gx, gy - R, t) + this.massAt(gx, gy + R, t)
+      + this.massAt(gx - D, gy - D, t) + this.massAt(gx + D, gy + D, t) + this.massAt(gx - D, gy + D, t) + this.massAt(gx + D, gy - D, t)) / 8;
     return 1 + e * clamp(((m - avg) / Math.max(m, 1e-3)) * 3) * 1.8;
   }
 
@@ -227,6 +262,7 @@ export class CpuWetPainter {
   private present(): Rect | null {
     let rect: Rect | null = null;
     const prm = this.prm;
+    const gran = prm.mode === 'paint' ? prm.transparency * prm.wetness : 0;
     for (const t of this.tiles.values()) {
       if (!t.dirty) continue;
       t.dirty = false;
@@ -244,7 +280,7 @@ export class CpuWetPainter {
           shade = 1 + clamp((gx * -0.6 + gy * -0.7) * prm.impasto, -0.3, 0.3);
         }
         const r = applyWet(LIN8[b[i * 4]], LIN8[b[i * 4 + 1]], LIN8[b[i * 4 + 2]], b[i * 4 + 3] / 255,
-          P[i * 4], P[i * 4 + 1], P[i * 4 + 2], m, prm, this.mix, shade, 1, granulation(t.x + x, t.y + y, prm) * this.edgeBoost(t.x + x, t.y + y, m));
+          P[i * 4], P[i * 4 + 1], P[i * 4 + 2], m, prm, this.mix, shade, 1, (gran > 0 && t.noise ? Math.max(0.35, 1 + t.noise[i * 2 + 1] * gran) : 1) * this.edgeBoost(t.x + x, t.y + y, m, t));
         o[i * 4] = toSrgb8(r[0]); o[i * 4 + 1] = toSrgb8(r[1]); o[i * 4 + 2] = toSrgb8(r[2]); o[i * 4 + 3] = Math.round(clamp(r[3]) * 255);
       }
       this.ctx.putImageData(out, t.x, t.y);

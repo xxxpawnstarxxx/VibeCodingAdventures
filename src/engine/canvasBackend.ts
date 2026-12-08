@@ -25,6 +25,7 @@ export class CanvasBackend implements PaintBackend {
   private tip: TipImage | null = null;
   onCommit: (c: CommitInfo) => void = () => {};
   onChange: () => void = () => {};
+  private offs: (() => void)[] = [];
 
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -36,10 +37,13 @@ export class CanvasBackend implements PaintBackend {
     this.doc = doc;
     const all = () => { this.compDirty = { x: 0, y: 0, w: doc.width, h: doc.height }; this.onChange(); };
     this.allocComp();
-    doc.events.on('pixels', ({ rect }) => { this.compDirty = rectUnion(this.compDirty, rect ?? { x: 0, y: 0, w: doc.width, h: doc.height }); this.onChange(); });
-    doc.events.on('structure', all);
-    doc.events.on('background', all);
-    doc.events.on('resize', () => { this.allocComp(); all(); });
+    this.offs.forEach((f) => f());
+    this.offs = [
+      doc.events.on('pixels', ({ rect }) => { this.compDirty = rectUnion(this.compDirty, rect ?? { x: 0, y: 0, w: doc.width, h: doc.height }); this.onChange(); }),
+      doc.events.on('structure', all),
+      doc.events.on('background', all),
+      doc.events.on('resize', () => { this.allocComp(); all(); }),
+    ];
     all();
   }
 

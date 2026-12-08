@@ -1,3 +1,4 @@
+import { runPerformanceTest } from '../features/perfTest';
 // Automation / AI agent API.
 //
 //   window.flowpaint.help()                          -> list of commands with parameter docs
@@ -274,6 +275,7 @@ export const COMMANDS: Record<string, Command> = {
   } },
   animation: { description: 'Rotoscope timeline: go to a frame, or read the state.', params: { frame: 'frame index to show (optional)' }, async run(a) { if (a.frame !== undefined) await setFrame(a.frame); return rotoInfo(); } },
   loadPalette: { description: 'Replace the swatches with a preset palette.', params: { name: `one of: ${PALETTE_PRESETS.map((p) => p.name).join(' | ')}` }, run(a) { const p = PALETTE_PRESETS.find((x) => x.name.toLowerCase().startsWith(String(a.name).toLowerCase())); if (!p) throw new Error('Unknown palette'); app.settings.swatches = [...p.colors]; app.saveSettings(); return p.colors; } },
+  performanceTest: { description: 'Measure engine, redraw, WASM and save speed on this device with the current painting; returns scores and tips.', params: {}, run: () => runPerformanceTest() },
   listSamples: { description: 'Built-in sample pictures (use their id as `sample` in importImage, remake, extractPalette).', params: {}, run: () => SAMPLES.map((s) => ({ id: s.id, name: s.name, description: s.desc })) },
   pinReference: { description: 'Pin a reference image window.', params: { src: 'URL or data URL', name: 'title' }, run(a) { references.add(a.src, a.name ?? 'Reference'); return true; } },
 };
