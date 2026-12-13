@@ -1,3 +1,4 @@
+import { generatedTip } from '../engine/tips';
 // Central application state. A single `app` instance is shared by all modules.
 import { PaintDocument } from '../core/document';
 import { History } from '../core/history';
@@ -76,6 +77,7 @@ class App {
 
   applyTip(): void {
     const b = this.brush;
+    if (b.tip === 'texture' && !b.tipImage && b.tipGen) { const g = generatedTip(b.tipGen); this.backend?.setTipImage(g ? g.image : null); return; }
     if (b.tip !== 'texture' || !b.tipImage) { this.backend?.setTipImage(null); return; }
     const cached = this.tipCache.get(b.tipImage);
     if (cached) { this.backend.setTipImage(cached); return; }

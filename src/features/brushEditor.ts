@@ -1,3 +1,4 @@
+import { TIP_NAMES, generatedTip } from '../engine/tips';
 // Brush editor: every brush property with explanations, live preview, custom tips, save/import/export.
 import { app } from '../app/app';
 import { BRUSH_FIELDS, PRESETS, cloneBrush, normalizeBrush, type BrushSettings } from '../engine/brush';
@@ -48,7 +49,8 @@ export function openBrushEditor(asNew = false): void {
   const tctx = tipCanvas.getContext('2d')!;
   const drawTipPreview = () => {
     tctx.clearRect(0, 0, 128, 128);
-    if (app.brush.tipImage) { const im = new Image(); im.onload = () => tctx.drawImage(im, 0, 0, 128, 128); im.src = app.brush.tipImage; }
+    const src = app.brush.tipImage ?? (app.brush.tipGen ? generatedTip(app.brush.tipGen)?.url : undefined);
+    if (src) { const im = new Image(); im.onload = () => tctx.drawImage(im, 0, 0, 128, 128); im.src = src; }
   };
   let drawing = false;
   tipCanvas.addEventListener('pointerdown', (e) => {
@@ -65,7 +67,7 @@ export function openBrushEditor(asNew = false): void {
   };
   tipCanvas.addEventListener('pointermove', (e) => { if (drawing) paintTip(e); });
   tipCanvas.addEventListener('pointerup', () => { drawing = false; setTip(tipCanvas.toDataURL('image/png')); });
-  const setTip = (url: string) => { app.brush.tipImage = url; app.brush.tip = 'texture'; tipSel.set('texture'); changed(); drawTipPreview(); };
+  const setTip = (url: string) => { app.brush.tipImage = url; app.brush.tipGen = undefined; app.brush.tip = 'texture'; tipSel.set('texture'); changed(); drawTipPreview(); };
   const tipSel = select('Tip shape', b.tip, BRUSH_FIELDS.find((f) => f.key === 'tip')!.options! as { value: BrushSettings['tip']; label: string }[], (v) => { app.brush.tip = v; changed(); }, 'The footprint of the brush.');
 
   const groups = new Map<string, HTMLElement>();
@@ -100,7 +102,11 @@ export function openBrushEditor(asNew = false): void {
         const c = makeCanvas(sb.w, sb.h); ctx2d(c).drawImage(app.doc.flatten({ region: sb, background: false }), 0, 0);
         setTip(imageToTip(c, sb.w, sb.h));
       } }),
-      button('Clear tip', { icon: 'trash', small: true, tip: 'Go back to a round tip.', onClick: () => { app.brush.tipImage = undefined; app.brush.tip = 'round'; tipSel.set('round'); changed(); drawTipPreview(); } }),
+      select('Built-in tip', app.brush.tipGen ?? '', [{ value: '', label: 'Choose a shape…' }, ...TIP_NAMES.map((t) => ({ value: t.id, label: t.label }))], (v) => {
+        if (!v) return;
+        app.brush.tipGen = v; app.brush.tipImage = undefined; app.brush.tip = 'texture'; tipSel.set('texture'); changed(); drawTipPreview();
+      }, 'Use one of the built-in stamp shapes: sponge, splatter, leaf, grass, star, heart, cloud, charcoal and more.'),
+      button('Clear tip', { icon: 'trash', small: true, tip: 'Go back to a round tip.', onClick: () => { app.brush.tipImage = undefined; app.brush.tipGen = undefined; app.brush.tip = 'round'; tipSel.set('round'); changed(); drawTipPreview(); } }),
     ));
 
   d.body.append(

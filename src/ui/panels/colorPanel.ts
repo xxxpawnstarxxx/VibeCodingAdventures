@@ -1,3 +1,4 @@
+import { openMixingPad } from '../../features/mixingPad';
 import { adviceRow } from '../../features/guide';
 // Colour panel: HSV picker, main/second colour, hex, sliders, harmonies, swatches, recent colours.
 import { app } from '../../app/app';
@@ -181,6 +182,7 @@ export function colorPanel(): HTMLElement {
       native,
     ),
     sv, hueBar,
+    h('button', { class: 'btn small mix-open', type: 'button', tip: { title: 'Mixing palette', desc: 'Open a scratch palette to mix paints like real pigment (blue + yellow = green) and pick the result.' }, onclick: () => openMixingPad() }, svgIcon(icon('palette')), h('span', null, 'Mixing palette…')),
     segmented(mode, [{ value: 'hsv', label: 'Simple', tip: 'Hue, colourfulness and brightness.' }, { value: 'rgb', label: 'RGB', tip: 'Red, green and blue light channels.' }, { value: 'oklch', label: 'Perceptual', tip: 'OKLCH: change lightness without the hue shifting.' }], (v) => { mode = v; renderSliders(); }, 'mini'),
     sliders,
     h('div', { class: 'sub-title', tip: { title: 'Shading helper', desc: 'Recommended highlight, shadow and accent colours for your current colour.' } }, 'Shading helper'), adviceRow(),

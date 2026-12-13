@@ -1,3 +1,4 @@
+import { openMixingPad } from '../features/mixingPad';
 import { openPerformanceTest } from '../features/perfTest';
 import { openGuide } from '../features/guide';
 // The application shell: menu bar, tool bar, options bar, dock panels, status bar and app dialogs.
@@ -17,7 +18,7 @@ import { addLayer, changeSelection, deleteLayer, duplicateLayer, editPixels, mer
 import { pickSample, sampleUrl } from '../features/samples';
 import { openSample } from '../features/io';
 import { copySelection, exportDialog, importImage, openAny, openNewDocDialog, pasteImage, restoreAutosave, saveProject } from '../features/io';
-import { FILTERS, openFilter } from '../features/filters';
+import { FILTERS, FILTER_GROUPS, openFilter } from '../features/filters';
 import { openAdjustDialog } from '../features/adjust';
 import { openPaletteDialog } from '../features/palette';
 import { openAsciiDialog } from '../features/ascii';
@@ -122,9 +123,14 @@ function menus(): Menu[] {
       { label: 'Grow…', action: () => amountDialog('Grow selection', 'Grow by', 8, (v) => changeSelection((s) => s.growShrink(v), 'Grow selection')), disabled: hasSel },
       { label: 'Shrink…', action: () => amountDialog('Shrink selection', 'Shrink by', 8, (v) => changeSelection((s) => s.growShrink(-v), 'Shrink selection')), disabled: hasSel },
     ] },
-    { label: 'Effects', items: FILTERS.map((f) => ({ label: f.name + '…', icon: f.icon, tip: f.desc, action: () => openFilter(f) })) },
+    { label: 'Effects', items: FILTER_GROUPS.flatMap((g, gi) => {
+      const fs = FILTERS.filter((f) => f.group === g);
+      if (!fs.length) return [];
+      return [...(gi ? [{ sep: true, label: '' }] : []), ...fs.map((f) => ({ label: f.name + '…', icon: f.icon, tip: `${g}: ${f.desc}`, action: () => openFilter(f) }))];
+    }) },
     { label: 'Create', items: [
       { label: 'Remake a picture…', icon: 'sparkles', tip: 'Import a picture and let Flowpaint repaint it with brush strokes, simplify it into colour shapes, make a value study or paint-by-numbers.', action: () => openRemakeDialog() },
+      { label: 'Mixing palette…', icon: 'palette', tip: 'A scratch palette for mixing paint like real pigment, then picking the mixed colour.', action: openMixingPad },
       { label: 'Extract colour palette…', icon: 'palette', tip: 'Find the main colours of a picture and what % of it each colour covers.', action: openPaletteDialog },
       { label: 'Coloured ASCII art…', icon: 'ascii', tip: 'Turn a picture into coloured text characters.', action: openAsciiDialog },
       { sep: true, label: '' },
@@ -488,7 +494,7 @@ export function shortcutsDialog() {
   const d = openDialog('Keyboard shortcuts', { width: 640, icon: 'mouse' });
   const rows: [string, string][] = [
     ['B / E / S', 'Brush / Eraser / Blend'], ['G / Shift+G', 'Fill / Gradient'], ['I', 'Colour picker (or Alt+click while painting)'], ['U', 'Shapes'],
-    ['M / L / W', 'Select / Lasso / Magic wand'], ['V', 'Move & transform'], ['C', 'Crop'], ['K', 'Guides'], ['H / Space (hold)', 'Pan the canvas'], ['Z', 'Zoom tool'],
+    ['T', 'Text'], ['M / L / W', 'Select / Lasso / Magic wand'], ['V', 'Move & transform'], ['C', 'Crop'], ['K', 'Guides'], ['H / Space (hold)', 'Pan the canvas'], ['Z', 'Zoom tool'],
     ['R (hold) + drag', 'Rotate the view'], ['[ and ]', 'Brush smaller / bigger'], ['Shift+[ / Shift+]', 'Softer / harder brush edge'], ['1…9 (with Brush)', 'Opacity 10%…90%, 0 = 100%'],
     ['X', 'Swap main / second colour'], ['Shift+click', 'Straight line from last point'], ['Right-click', 'Pick colour while painting'],
     [`${modKey}+Z / ${modKey}+Shift+Z`, 'Undo / redo (unlimited)'], [`${modKey}+N / O / S`, 'New / open / save project'], [`${modKey}+Shift+E`, 'Export image'],

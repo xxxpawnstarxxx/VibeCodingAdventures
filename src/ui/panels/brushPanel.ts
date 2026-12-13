@@ -1,3 +1,4 @@
+import { generatedTip } from '../../engine/tips';
 import { brushTipBox, openGuide } from '../../features/guide';
 // Brushes panel: visual list of presets (with live-rendered stroke previews) for the current tool.
 import { app, type BrushSlot } from '../../app/app';
@@ -24,11 +25,13 @@ export function renderBrushPreview(b: BrushSettings, w = 180, hgt = 48): HTMLCan
     for (let i = 0; i < 6; i++) { x.fillStyle = `rgb(${hsvToRgb(i * 50 + 190, 0.55, 0.9).map((v) => v * 255).join(',')})`; x.fillRect((i * w) / 6, 0, w / 6 + 1, hgt); }
   }
   const p = new CpuWetPainter(c);
+  const gen = b.tip === 'texture' && !b.tipImage && b.tipGen ? generatedTip(b.tipGen) : null;
+  if (gen) p.setTip(gen.tip);
   const scale = Math.min(1, (hgt * 0.42) / Math.max(1, b.size / 2));
   const bb = { ...b, size: Math.max(2, b.size * scale) };
   p.begin({
     mode: b.mode, opacity: b.opacity, wetness: b.wetness, viscosity: b.viscosity, pickup: b.pickup, load: b.load, transparency: b.transparency,
-    wetEdge: b.wetEdge, impasto: b.impasto, grain: b.grain, grainScale: b.grainScale, bristles: b.bristles, tip: tipIndex(b.tip) === 4 ? 0 : tipIndex(b.tip),
+    wetEdge: b.wetEdge, impasto: b.impasto, grain: b.grain, grainScale: b.grainScale, bristles: b.bristles, tip: tipIndex(b.tip) === 4 && !gen ? 0 : tipIndex(b.tip),
     settle: b.settle, spectral: true, alphaLock: false, seed: 1234,
   }, null);
   const sb = new StrokeBuilder({
@@ -57,7 +60,7 @@ function previewURL(b: BrushSettings): string {
   return u;
 }
 
-const SLOT_CATS: Record<BrushSlot, string[]> = { brush: ['Paint', 'Dry', 'Ink', 'Fun', 'Custom'], eraser: ['Eraser', 'Custom'], smudge: ['Blend', 'Custom'] };
+const SLOT_CATS: Record<BrushSlot, string[]> = { brush: ['Paint', 'Dry', 'Ink', 'Texture', 'Fun', 'Custom'], eraser: ['Eraser', 'Custom'], smudge: ['Blend', 'Custom'] };
 
 export function brushPanel(): HTMLElement {
   const list = h('div', { class: 'brush-list', role: 'listbox', 'aria-label': 'Brushes' });

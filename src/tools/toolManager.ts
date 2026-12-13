@@ -1,3 +1,4 @@
+import { textTool } from './textTool';
 import { app } from '../app/app';
 import type { ToolEvent } from '../app/viewport';
 import type { Tool } from './tool';
@@ -9,7 +10,7 @@ import { cropTool, guidesTool, handTool, moveTool, zoomTool } from './transformT
 import type { Pt } from '../core/geom';
 
 /** Tool groups for the toolbar (separators between groups). */
-export const TOOL_GROUPS = [['brush', 'eraser', 'smudge', 'fill', 'gradient', 'picker'], ['shapes', 'select', 'lasso', 'wand', 'move', 'crop'], ['guides', 'hand', 'zoom']];
+export const TOOL_GROUPS = [['brush', 'eraser', 'smudge', 'fill', 'gradient', 'picker'], ['shapes', 'text', 'select', 'lasso', 'wand', 'move', 'crop'], ['guides', 'hand', 'zoom']];
 
 export class ToolManager {
   tools: Tool[];
@@ -17,7 +18,7 @@ export class ToolManager {
   private active = false;
 
   constructor() {
-    this.tools = [...makePaintTools(), bucketTool, gradientTool, pickerTool, shapeTool, selectTool, lassoTool, wandTool, moveTool, cropTool, guidesTool, handTool, zoomTool];
+    this.tools = [...makePaintTools(), bucketTool, gradientTool, pickerTool, shapeTool, textTool, selectTool, lassoTool, wandTool, moveTool, cropTool, guidesTool, handTool, zoomTool];
     this.current = this.tools[0];
   }
 

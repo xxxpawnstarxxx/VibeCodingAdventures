@@ -5,11 +5,17 @@ import { ctx2d } from '../core/layer';
 import { blurImage, grainImage, kuwaharaImage, applyAdjustments, DEFAULT_ADJUSTMENTS } from '../wasm/wasm';
 import { paper } from '../engine/paintModel';
 import { h } from '../ui/dom';
-import { button, slider, toggle } from '../ui/controls';
+import { button, select, slider, toggle } from '../ui/controls';
+import { MORE_FILTERS } from './filters2';
 import { openDialog } from '../ui/dialog';
 
 interface Param { key: string; label: string; tip: string; min: number; max: number; step: number; value: number; unit?: string; percent?: boolean }
-export interface FilterDef { id: string; name: string; desc: string; icon: string; params: Param[]; bool?: { key: string; label: string; tip: string; value: boolean }[]; apply(img: ImageData, p: Record<string, number | boolean>): ImageData }
+export interface FilterDef {
+  id: string; name: string; desc: string; icon: string; group?: string; params: Param[];
+  bool?: { key: string; label: string; tip: string; value: boolean }[];
+  choices?: { key: string; label: string; tip: string; value: number; options: { value: number; label: string }[] }[];
+  apply(img: ImageData, p: Record<string, number | boolean>): ImageData;
+}
 
 const clone = (img: ImageData) => new ImageData(new Uint8ClampedArray(img.data), img.width, img.height);
 
@@ -191,6 +197,7 @@ export function openFilter(f: FilterDef): void {
     const params: Record<string, number | boolean> = {};
     for (const p of f.params) params[p.key] = p.value;
     for (const b of f.bool ?? []) params[b.key] = b.value;
+    for (const c of f.choices ?? []) params[c.key] = c.value;
     let preview = true, timer = 0, committed = false;
     const status = h('span', { class: 'hint' });
     const run = () => {
@@ -212,6 +219,7 @@ export function openFilter(f: FilterDef): void {
     };
     const d = openDialog(f.name, { width: 400, icon: f.icon, subtitle: f.desc + (doc.selection.active ? ' Only the selected area changes.' : ''), modal: false, className: 'side-dialog' });
     for (const p of f.params) d.body.append(slider({ label: p.label, tip: p.tip, min: p.min, max: p.max, step: p.step, value: p.value, unit: p.unit, percent: p.percent, onInput: (v) => { params[p.key] = v; run(); } }));
+    for (const c of f.choices ?? []) d.body.append(select(c.label, String(c.value), c.options.map((o) => ({ value: String(o.value), label: o.label })), (v) => { params[c.key] = Number(v); run(); }, c.tip));
     for (const b of f.bool ?? []) d.body.append(toggle(b.label, b.value, (v) => { params[b.key] = v; run(); }, b.tip));
     d.body.append(toggle('Preview on canvas', true, (v) => { preview = v; run(); }, 'Compare before/after by switching the preview off and on.'), status);
     d.footer.append(button('Cancel', { onClick: () => d.close() }), button('Apply', { icon: 'check', primary: true, onClick: () => { committed = true; clearTimeout(timer); preview = true; d.close(); } }));
@@ -242,6 +250,7 @@ export async function applyFilterNow(id: string, params: Record<string, number |
   const p: Record<string, number | boolean> = {};
   for (const x of f.params) p[x.key] = x.value;
   for (const x of f.bool ?? []) p[x.key] = x.value;
+  for (const x of f.choices ?? []) p[x.key] = x.value;
   Object.assign(p, params);
   const out = f.apply(orig, p);
   const mask = app.doc.selection.mask;
@@ -250,3 +259,14 @@ export async function applyFilterNow(id: string, params: Record<string, number |
   app.doc.markDirty(layer, null);
   recordPixels(layer, { x: 0, y: 0, w: app.doc.width, h: app.doc.height }, orig, f.name, f.icon);
 }
+
+// group the original effects for the menu, then add the newer ones
+const ORIGINAL_GROUPS: Record<string, string> = {
+  grain: 'Texture', paper: 'Texture', halftone: 'Texture', emboss: 'Texture',
+  blur: 'Blur', sharpen: 'Blur',
+  oil: 'Artistic', watercolor: 'Artistic', pixelate: 'Artistic', posterize: 'Colour',
+  vignette: 'Colour', glow: 'Colour', chroma: 'Distort',
+};
+for (const f of FILTERS) f.group ??= ORIGINAL_GROUPS[f.id] ?? 'Other';
+FILTERS.push(...MORE_FILTERS);
+export const FILTER_GROUPS = ['Artistic', 'Colour', 'Blur', 'Distort', 'Texture', 'Other'];

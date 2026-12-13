@@ -41,7 +41,7 @@ export function installShortcuts(): void {
     }
     if (e.altKey) return;
     // tool keys
-    const toolKeys: Record<string, string> = { b: 'brush', e: 'eraser', s: 'smudge', i: 'picker', u: 'shapes', m: 'select', l: 'lasso', w: 'wand', v: 'move', c: 'crop', k: 'guides', h: 'hand', z: 'zoom' };
+    const toolKeys: Record<string, string> = { b: 'brush', e: 'eraser', s: 'smudge', i: 'picker', u: 'shapes', t: 'text', m: 'select', l: 'lasso', w: 'wand', v: 'move', c: 'crop', k: 'guides', h: 'hand', z: 'zoom' };
     if (k === 'g') return run(() => app.tools.set(e.shiftKey ? 'gradient' : 'fill'));
     if (toolKeys[k] && !e.shiftKey) return run(() => app.tools.set(toolKeys[k]));
     if (k === 'r' && e.shiftKey) return run(() => app.view.setRotation(app.view.view.rotation - Math.PI / 12));

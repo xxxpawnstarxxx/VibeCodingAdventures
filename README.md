@@ -22,7 +22,7 @@ get the same paint model on the CPU automatically. You can force it with `?backe
 | --- | --- |
 | **Liquid paint** | Wetness (water), thickness (viscosity), colour pickup and mixing, paint refill, glazing vs opaque paint, wet-edge darkening, watercolour granulation, adjustable flow time, impasto relief, bristle streaks, paper grain |
 | **Colour mixing** | Spectral Kubelka–Munk pigment mixing (blue + yellow = green). You can switch it off for plain RGB. |
-| **Brushes** | 22 presets: watercolour, wash, oil, gouache, flat, fan, airbrush, pencil, chalk, dry brush, ink, brush pen, marker, smudge, soft blender, palette knife, 3 erasers, rainbow ribbon, rainbow watercolour, sparkle spray |
+| **Brushes** | 42 presets, including stamp brushes with generated tips (sponge, splatter, leaves, grass, clouds, bristle dabs, stars, hearts, snowflakes), round sable, ink wash (sumi-e), glazing brush, heavy impasto, charcoal, oil pastel, soft graphite, fineliner, calligraphy nib, highlighter and a textured eraser. Earlier set: watercolour, wash, oil, gouache, flat, fan, airbrush, pencil, chalk, dry brush, ink, brush pen, marker, smudge, soft blender, palette knife, 3 erasers, rainbow ribbon, rainbow watercolour, sparkle spray |
 | **Custom brushes** | Full brush editor with a live preview. Load a tip image, make a tip from a selection, or draw one. Save, import and export `.flowbrush.json` files. |
 | **Rainbow and colour modes** | Solid, rainbow (hue cycles along the stroke), main→second-colour gradient along the stroke, random hue/saturation/brightness variation |
 | **Stylus** | Pressure (with a curve and a test pad), tilt, coalesced high-rate events, palm rejection ("fingers only pan & zoom"), two-finger pinch/rotate |
@@ -42,7 +42,10 @@ get the same paint model on the CPU automatically. You can force it with `?backe
 | **Rotoscoping** | Import a video, trace frame by frame on an animation layer (6–30 fps) with onion skinning (red = before, green = after). Copy the previous frame, play back, and export to video (with or without the footage) or a sprite sheet. |
 | **Timelapse** | Records automatically. Replay it with a scrubber and export to MP4/WebM with a hold on the final image. |
 | **Unlimited history** | A timeline panel with thumbnails, a scrubber and click-to-jump. Old steps are compacted to PNG blobs, so undo never runs out. |
-| **Effects** | Film grain, paper texture, blur, sharpen, oil-paint look (Kuwahara), watercolour wash, pixelate, posterize, vignette, glow/bloom, chromatic aberration, halftone, emboss. All have live previews. |
+| **Text** | Text tool: 7 font styles, size, bold/italic, alignment, outline (second colour), drop shadow, drag to place, on its own layer. |
+| **Mixing palette** | A scratch palette that mixes paint like real pigment (blue + yellow = green), with Add paint / Mix / Pick modes. |
+| **Performance check** | Help → Performance check measures this device and suggests settings. |
+| **Effects** | Film grain, paper texture, blur, sharpen, oil-paint look (Kuwahara), watercolour wash, pixelate, posterize, vignette, glow/bloom, chromatic aberration, halftone, emboss. All have live previews. New: pencil sketch, cartoon / cel shade, crystallize / stained glass, neon edges, gradient map / duotone, old photo, tilt-shift, motion blur, zoom blur, waves, swirl, kaleidoscope, mirror halves - grouped by Artistic / Colour / Blur / Distort / Texture. |
 | **Canvas** | Presets (screen, A5/A4/A3 at 150/300 dpi, Letter, postcard) or a custom size, plus an **infinite canvas** that grows as you paint near an edge. Canvas size with anchor, image size, crop, trim, rotate and flip, paper colour and texture. |
 | **UI** | Built like a desktop app, not a website. Every tool and button has a **text label** and a **rich tooltip** (name, explanation and shortcut). There's a status-bar hint for the current tool, a quick-start guide and a shortcuts sheet. |
 
@@ -71,7 +74,7 @@ Commands include: `getState, newDocument, listTools, setTool, setColor, listBrus
 drawShape, fill, gradient, pickColor, addLayer, selectLayer, setLayer, deleteLayer, duplicateLayer, mergeDown,
 moveLayer, select, clearSelectionPixels, listFilters, applyFilter, adjustImage, importImage, extractPalette,
 asciiArt, remake, importVideo, animation, symmetry, stabilizer, guides, resizeCanvas, scaleImage, crop, undo,
-redo, history, jumpHistory, listSamples, loadPalette, view, exportImage, snapshot, saveProject, loadProject, pinReference`.
+redo, history, jumpHistory, listSamples, loadPalette, addText, performanceTest, view, exportImage, snapshot, saveProject, loadProject, pinReference`.
 
 ## Architecture
 
@@ -137,7 +140,7 @@ The compiled `src/wasm/imgproc.wasm` is committed, so `npm run dev` works right 
 
 ## Keyboard shortcuts
 
-`B` brush · `E` eraser · `S` blend · `G` fill · `Shift+G` gradient · `I` picker · `U` shapes · `M` select · `L` lasso ·
+`T` text · `B` brush · `E` eraser · `S` blend · `G` fill · `Shift+G` gradient · `I` picker · `U` shapes · `M` select · `L` lasso ·
 `W` wand · `V` move · `C` crop · `K` guides · `H`/Space pan · `Z` zoom · hold `R` + drag rotates the view ·
 `[` `]` size · `Shift+[` `]` hardness · `1–0` opacity · `X` swap colours · Shift+click draws a straight line ·
 right-click or Alt+click picks a colour · `Ctrl+Z` / `Ctrl+Shift+Z` undo/redo · `,` `.` previous/next frame · `Tab` focus mode · `F1` help.

@@ -1,3 +1,4 @@
+import { commitText, textOpts } from '../tools/textTool';
 import { runPerformanceTest } from '../features/perfTest';
 // Automation / AI agent API.
 //
@@ -218,7 +219,7 @@ export const COMMANDS: Record<string, Command> = {
     },
   },
   clearSelectionPixels: { description: 'Erase what is inside the selection on the active layer.', params: {}, async run() { await editPixels(app.doc.active, app.doc.selection.bounds, 'Delete', 'trash', (ctx) => ctx.clearRect(0, 0, app.doc.width, app.doc.height)); return true; } },
-  listFilters: { description: 'Available effects and their parameters.', params: {}, run: () => FILTERS.map((f) => ({ id: f.id, name: f.name, description: f.desc, params: f.params.map((p) => ({ key: p.key, min: p.min, max: p.max, default: p.value, tip: p.tip })) })) },
+  listFilters: { description: 'Available effects and their parameters.', params: {}, run: () => FILTERS.map((f) => ({ id: f.id, name: f.name, description: f.desc, group: f.group, params: f.params.map((p) => ({ key: p.key, min: p.min, max: p.max, default: p.value, tip: p.tip })), toggles: f.bool?.map((b) => ({ key: b.key, default: b.value, tip: b.tip })), choices: f.choices?.map((c) => ({ key: c.key, default: c.value, options: c.options })) })) },
   applyFilter: { description: 'Apply an effect to the active layer (inside the selection if any).', params: { filter: 'filter id (see listFilters)', params: 'object of parameter values' }, example: { filter: 'grain', params: { amount: 0.2 } }, async run(a) { await applyFilterNow(a.filter, a.params ?? {}); return true; } },
   adjustImage: {
     description: 'Non-destructive adjustments on a photo layer (brightness, contrast, saturation, vibrance, hue, temperature, tint, exposure, gamma, grayscale, sepia, invert, posterize, highlights, shadows).',
@@ -276,6 +277,16 @@ export const COMMANDS: Record<string, Command> = {
   animation: { description: 'Rotoscope timeline: go to a frame, or read the state.', params: { frame: 'frame index to show (optional)' }, async run(a) { if (a.frame !== undefined) await setFrame(a.frame); return rotoInfo(); } },
   loadPalette: { description: 'Replace the swatches with a preset palette.', params: { name: `one of: ${PALETTE_PRESETS.map((p) => p.name).join(' | ')}` }, run(a) { const p = PALETTE_PRESETS.find((x) => x.name.toLowerCase().startsWith(String(a.name).toLowerCase())); if (!p) throw new Error('Unknown palette'); app.settings.swatches = [...p.colors]; app.saveSettings(); return p.colors; } },
   performanceTest: { description: 'Measure engine, redraw, WASM and save speed on this device with the current painting; returns scores and tips.', params: {}, run: () => runPerformanceTest() },
+  addText: { description: 'Add text (on its own layer by default) in the main colour.', params: { text: 'string (\n for new lines)', x: 'px', y: 'px (top of the text)', size: 'px (default 96)', font: 'sans | serif | rounded | hand | script | display | mono', bold: 'boolean', italic: 'boolean', align: 'left | center | right', outline: 'px, drawn in the second colour', shadow: 'boolean', color: 'optional colour', ownLayer: 'boolean (default true)' },
+    example: { text: 'Hello!', x: 200, y: 150, size: 120, font: 'display', outline: 6 },
+    async run(a) {
+      const prev = { ...textOpts }, old = app.color;
+      Object.assign(textOpts, { text: String(a.text ?? ''), size: a.size ?? 96, font: a.font ?? 'sans', bold: !!a.bold, italic: !!a.italic, align: a.align ?? 'left', outline: a.outline ?? 0, shadow: !!a.shadow, ownLayer: a.ownLayer !== false });
+      if (a.color) app.color = color(a.color, app.color);
+      await commitText({ x: a.x ?? 100, y: a.y ?? 100 });
+      app.color = old; Object.assign(textOpts, prev);
+      return true;
+    } },
   listSamples: { description: 'Built-in sample pictures (use their id as `sample` in importImage, remake, extractPalette).', params: {}, run: () => SAMPLES.map((s) => ({ id: s.id, name: s.name, description: s.desc })) },
   pinReference: { description: 'Pin a reference image window.', params: { src: 'URL or data URL', name: 'title' }, run(a) { references.add(a.src, a.name ?? 'Reference'); return true; } },
 };
